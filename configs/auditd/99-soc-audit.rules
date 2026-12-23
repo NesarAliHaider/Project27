@@ -1,0 +1,39 @@
+# ==============================================================================
+# Purple Loop SOC - Linux Auditd Rules (MITRE ATT&CK Mapped)
+# ==============================================================================
+
+-D
+-b 8192
+-f 1
+
+# T1548 / T1078 - Privilege Escalation & Identity Modifications
+-w /etc/passwd -p wa -k identity
+-w /etc/group -p wa -k identity
+-w /etc/shadow -p wa -k identity
+-w /etc/gshadow -p wa -k identity
+-w /etc/sudoers -p wa -k scope_sudo
+-w /etc/sudoers.d/ -p wa -k scope_sudo
+
+# T1059 - Command & Scripting Interpreter / Process Execution
+-a always,exit -F arch=b64 -S execve -k exec_capture
+-a always,exit -F arch=b32 -S execve -k exec_capture
+
+# T1053 - Scheduled Tasks / Persistence
+-w /etc/cron.allow -p wa -k cron
+-w /etc/cron.deny -p wa -k cron
+-w /etc/cron.d/ -p wa -k cron
+-w /etc/crontab -p wa -k cron
+-w /etc/systemd/system/ -p wa -k systemd_persistence
+
+# T1562 - Impair Defenses & Audit Tampering
+-w /var/log/audit/ -p wa -k audit_log_tamper
+-w /etc/audit/ -p wa -k audit_config_change
+
+# T1098 - SSH Persistence
+-w /etc/ssh/sshd_config -p wa -k sshd_config
+
+# Kernel Module Loading (T1547.006 Rootkits)
+-w /sbin/insmod -p x -k modules
+-w /sbin/rmmod -p x -k modules
+-w /sbin/modprobe -p x -k modules
+-a always,exit -F arch=b64 -S init_module -S delete_module -k modules

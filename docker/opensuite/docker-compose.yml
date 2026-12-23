@@ -1,0 +1,143 @@
+services:
+  opensearch:
+    image: opensearchproject/opensearch:2.18.0
+    container_name: soc-opensearch
+    restart: unless-stopped
+    environment:
+      - cluster.name=soc-opensuite-cluster
+      - node.name=soc-opensearch-01
+      - discovery.type=single-node
+      - bootstrap.memory_lock=true
+      - "OPENSEARCH_JAVA_OPTS=-Xms1g -Xmx1g"
+      - OPENSEARCH_INITIAL_ADMIN_PASSWORD=${OPENSEARCH_ADMIN_PASSWORD:-StrongSOCPass!2026}
+      - DISABLE_SECURITY_PLUGIN=false
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+      nofile:
+        soft: 65536
+        hard: 65536
+    volumes:
+      - ./data/opensearch:/usr/share/opensearch/data
+    ports:
+      - "${OPENSEARCH_PORT:-9202}:9200"
+    networks:
+      - soc-opensuite
+
+  opensearch-dashboards:
+    image: opensearchproject/opensearch-dashboards:2.18.0
+    container_name: soc-opensearch-dashboards
+    restart: unless-stopped
+    depends_on:
+      - opensearch
+    environment:
+      - 'OPENSEARCH_HOSTS=["https://opensearch:9200"]'
+    ports:
+      - "${OPENSEARCH_DASHBOARDS_PORT:-5602}:5601"
+    networks:
+      - soc-opensuite
+
+  cassandra:
+    image: cassandra:4.1
+    container_name: soc-cassandra
+    restart: unless-stopped
+    environment:
+      - MAX_HEAP_SIZE=512M
+      - HEAP_NEWSIZE=128M
+    volumes:
+      - ./data/thehive:/var/lib/cassandra
+    networks:
+      - soc-opensuite
+
+  thehive:
+    image: strangebee/thehive:5.3
+    container_name: soc-thehive
+    restart: unless-stopped
+    depends_on:
+      - cassandra
+      - opensearch
+    environment:
+      - JVM_OPTS=-Xms512m -Xmx1024m
+    command:
+      - --cql-hostnames=cassandra
+      - --index-backend=opensearch
+      - --opensearch-hostname=opensearch
+    ports:
+      - "${THEHIVE_PORT:-9000}:9000"
+    networks:
+      - soc-opensuite
+
+  cortex:
+    image: thehiveproject/cortex:3.1.8
+    container_name: soc-cortex
+    restart: unless-stopped
+    depends_on:
+      - opensearch
+    volumes:
+      - ./data/cortex:/opt/cortex/logs
+      - /var/run/docker.sock:/var/run/docker.sock
+    ports:
+      - "${CORTEX_PORT:-9001}:9001"
+    networks:
+      - soc-opensuite
+
+  shuffle-backend:
+    image: ghcr.io/shuffle/shuffle-backend:latest
+    container_name: soc-shuffle-backend
+    restart: unless-stopped
+    environment:
+      - SHUFFLE_APP_HOTLOAD_FOLDER=/shuffle-apps
+      - SHUFFLE_FILE_LOCATION=/shuffle-files
+      - SHUFFLE_OPENSEARCH_URL=https://opensearch:9200
+      - SHUFFLE_OPENSEARCH_APIKEY=admin:${OPENSEARCH_ADMIN_PASSWORD:-StrongSOCPass!2026}
+      - SHUFFLE_OPENSEARCH_SKIPSSL_VERIFY=true
+      - TZ=UTC
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./data/shuffle-apps:/shuffle-apps
+      - ./data/shuffle-files:/shuffle-files
+    networks:
+      - soc-opensuite
+
+  shuffle-frontend:
+    image: ghcr.io/shuffle/shuffle-frontend:latest
+    container_name: soc-shuffle-frontend
+    restart: unless-stopped
+    depends_on:
+      - shuffle-backend
+    environment:
+      - BACKEND_HOSTNAME=shuffle-backend
+    ports:
+      - "${SHUFFLE_HTTP_PORT:-3001}:80"
+      - "${SHUFFLE_HTTPS_PORT:-3443}:443"
+    networks:
+      - soc-opensuite
+
+  shuffle-orborus:
+    image: ghcr.io/shuffle/shuffle-orborus:latest
+    container_name: soc-shuffle-orborus
+    restart: unless-stopped
+    depends_on:
+      - shuffle-backend
+    environment:
+      - SHUFFLE_BASE_URL=http://shuffle-backend:5001
+      - SHUFFLE_WORKFLOW_TIMEOUT=120
+      - DOCKER_API_VERSION=1.43
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - soc-opensuite
+
+  cyberchef:
+    image: ghcr.io/gchq/cyberchef:latest
+    container_name: soc-cyberchef
+    restart: unless-stopped
+    ports:
+      - "${CYBERCHEF_PORT:-8085}:80"
+    networks:
+      - soc-opensuite
+
+networks:
+  soc-opensuite:
+    driver: bridge
