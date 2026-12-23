@@ -17,7 +17,9 @@ Automated, modular **`.sh` deployment repository** for building a complete **SOC
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/<your-username>/purple-loop-soc.git
+git clone https://github.com/NesarAliHaider/Project27.git
+# git clone https://github.com/<your-username>/purple-loop-soc.git
+# https://github.com/NesarAliHaider/Project27.git
 cd purple-loop-soc
 
 # 2. Configure environment (ports, network interface, passwords)
